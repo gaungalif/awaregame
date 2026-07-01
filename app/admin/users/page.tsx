@@ -1,4 +1,12 @@
 import { prisma } from "@/lib/prisma";
+import { revalidatePath } from "next/cache";
+
+async function deleteUser(formData: FormData) {
+  "use server";
+  const id = formData.get("id") as string;
+  await prisma.user.delete({ where: { id } });
+  revalidatePath("/admin/users");
+}
 
 export default async function AdminUsersPage() {
   const users = await prisma.user.findMany({
@@ -32,6 +40,7 @@ export default async function AdminUsersPage() {
                 <th className="px-4 py-3 font-medium text-center">Skor Tertinggi</th>
                 <th className="px-4 py-3 font-medium">Status Terakhir</th>
                 <th className="px-4 py-3 font-medium">Terdaftar</th>
+                <th className="px-4 py-3 font-medium"></th>
               </tr>
             </thead>
             <tbody>
@@ -81,6 +90,17 @@ export default async function AdminUsersPage() {
                         month: "short",
                         year: "numeric",
                       })}
+                    </td>
+                    <td className="px-4 py-3">
+                      <form action={deleteUser}>
+                        <input type="hidden" name="id" value={u.id} />
+                        <button
+                          type="submit"
+                          className="text-red-500 hover:text-red-400 text-xs"
+                        >
+                          Hapus
+                        </button>
+                      </form>
                     </td>
                   </tr>
                 );

@@ -6,6 +6,7 @@ import Link from "next/link";
 const NAV = [
   { href: "/admin/dashboard", label: "Dashboard" },
   { href: "/admin/questions", label: "Soal Quiz" },
+  { href: "/admin/assessment", label: "Soal Assessment" },
   { href: "/admin/memory-cards", label: "Memory Cards" },
   { href: "/admin/daily-challenge", label: "Daily Challenge" },
   { href: "/admin/results", label: "Hasil & Export" },
