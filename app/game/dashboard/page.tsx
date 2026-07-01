@@ -60,10 +60,8 @@ export default async function DashboardPage() {
 
   const totalScore = gameSession?.totalScore ?? 0;
 
-  function isUnlocked(order: number, id: string) {
-    if (order === 1 || id === "DAILY") return true;
-    const prev = LEVELS.find((l) => l.order === order - 1);
-    return prev ? completedLevels.has(prev.id) : false;
+  function isUnlocked() {
+    return true;
   }
 
   return (
@@ -76,7 +74,7 @@ export default async function DashboardPage() {
       <div className="grid gap-3">
         {LEVELS.map((level) => {
           const completed = completedLevels.has(level.id);
-          const unlocked = isUnlocked(level.order, level.id);
+          const unlocked = isUnlocked();
           const progress = gameSession?.levelProgress.find(
             (lp: LevelProgress) => lp.level === level.id
           );
@@ -107,7 +105,10 @@ export default async function DashboardPage() {
 
               <div className="flex items-center gap-3">
                 {completed ? (
-                  <span className="text-green-400 text-sm font-medium">✓ Selesai</span>
+                  <div className="text-right">
+                    <p className="text-green-400 text-sm font-medium">✓ Selesai</p>
+                    <p className="text-amber-400 text-xs font-bold">{progress?.score ?? 0} poin</p>
+                  </div>
                 ) : unlocked ? (
                   <Link
                     href={`/game/play/${level.id.toLowerCase()}`}
@@ -124,7 +125,9 @@ export default async function DashboardPage() {
         })}
       </div>
 
-      {completedLevels.size >= 3 && (
+      {completedLevels.has("QUIZ_1") &&
+        completedLevels.has("QUIZ_2") &&
+        completedLevels.has("QUIZ_3") && (
         <div className="rounded-xl border border-amber-700 bg-amber-900/20 p-4 text-center">
           <p className="text-amber-400 font-semibold">Semua level selesai!</p>
           <Link

@@ -8,7 +8,6 @@ export default async function AdminDashboardPage() {
       prisma.gameSession.count({ where: { status: "COMPLETED" } }),
       prisma.gameSession
         .aggregate({
-          where: { status: "COMPLETED" },
           _avg: { totalScore: true },
         })
         .then((r: { _avg: { totalScore: number | null } }) => Math.round(r._avg.totalScore ?? 0)),

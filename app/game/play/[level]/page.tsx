@@ -50,7 +50,7 @@ export default async function PlayPage({
       questions={questions.map((q: { id: string; content: string; options: unknown; correctAnswer: string; explanation: string | null }) => ({
         id: q.id,
         content: q.content,
-        options: q.options as string[],
+        options: Array.isArray(q.options) ? q.options as string[] : JSON.parse(q.options as string),
         correctAnswer: q.correctAnswer,
         explanation: q.explanation,
       }))}

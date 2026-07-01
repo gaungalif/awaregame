@@ -1,0 +1,94 @@
+import { prisma } from "@/lib/prisma";
+
+export default async function AdminUsersPage() {
+  const users = await prisma.user.findMany({
+    where: { role: "USER" },
+    include: {
+      gameSessions: {
+        select: { status: true, totalScore: true, startedAt: true },
+        orderBy: { startedAt: "desc" },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Users</h1>
+        <span className="text-slate-400 text-sm">{users.length} responden</span>
+      </div>
+
+      {users.length === 0 ? (
+        <p className="text-slate-500 text-sm">Belum ada responden.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-800">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400 text-left">
+                <th className="px-4 py-3 font-medium">Nama</th>
+                <th className="px-4 py-3 font-medium">Email</th>
+                <th className="px-4 py-3 font-medium text-center">Sesi</th>
+                <th className="px-4 py-3 font-medium text-center">Skor Tertinggi</th>
+                <th className="px-4 py-3 font-medium">Status Terakhir</th>
+                <th className="px-4 py-3 font-medium">Terdaftar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u, i) => {
+                const latestSession = u.gameSessions[0];
+                const bestScore = Math.max(0, ...u.gameSessions.map((s) => s.totalScore));
+                const STATUS_LABEL: Record<string, string> = {
+                  IN_PROGRESS: "Sedang bermain",
+                  COMPLETED: "Selesai",
+                  ABANDONED: "Ditinggalkan",
+                };
+                return (
+                  <tr
+                    key={u.id}
+                    className={`border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors ${
+                      i % 2 === 0 ? "bg-slate-900" : "bg-slate-950"
+                    }`}
+                  >
+                    <td className="px-4 py-3 text-white font-medium">{u.name ?? "—"}</td>
+                    <td className="px-4 py-3 text-slate-400">{u.email}</td>
+                    <td className="px-4 py-3 text-center text-slate-300">
+                      {u.gameSessions.length}
+                    </td>
+                    <td className="px-4 py-3 text-center font-bold text-amber-400">
+                      {u.gameSessions.length > 0 ? `${bestScore} poin` : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      {latestSession ? (
+                        <span
+                          className={`text-xs px-2 py-1 rounded-full font-medium ${
+                            latestSession.status === "COMPLETED"
+                              ? "bg-green-900 text-green-300"
+                              : latestSession.status === "IN_PROGRESS"
+                              ? "bg-blue-900 text-blue-300"
+                              : "bg-slate-800 text-slate-400"
+                          }`}
+                        >
+                          {STATUS_LABEL[latestSession.status]}
+                        </span>
+                      ) : (
+                        <span className="text-slate-600 text-xs">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-500 text-xs">
+                      {new Date(u.createdAt).toLocaleDateString("id-ID", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

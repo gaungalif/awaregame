@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { LogoutButton } from "@/components/LogoutButton";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 
@@ -33,6 +34,9 @@ export default async function AdminLayout({
             {item.label}
           </Link>
         ))}
+        <div className="mt-auto pt-4 border-t border-slate-800">
+          <LogoutButton className="w-full px-3 py-2 rounded-lg text-sm text-slate-500 hover:bg-slate-800 hover:text-white transition-colors text-left" />
+        </div>
       </aside>
 
       <main className="flex-1 p-8 overflow-y-auto">{children}</main>

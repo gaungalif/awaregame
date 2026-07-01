@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import Nodemailer from "next-auth/providers/nodemailer";
+import Credentials from "next-auth/providers/credentials";
 import { prisma } from "@/lib/prisma";
 import { authConfig } from "./auth.config";
 
@@ -8,16 +8,29 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,
   adapter: PrismaAdapter(prisma),
   providers: [
-    Nodemailer({
-      server: {
-        host: process.env.EMAIL_SERVER_HOST,
-        port: Number(process.env.EMAIL_SERVER_PORT),
-        auth: {
-          user: process.env.EMAIL_SERVER_USER,
-          pass: process.env.EMAIL_SERVER_PASSWORD,
-        },
+    Credentials({
+      credentials: {
+        email: { label: "Email", type: "email" },
+        name: { label: "Nama", type: "text" },
       },
-      from: process.env.EMAIL_FROM,
+      async authorize({ email, name }) {
+        if (!email) return null;
+
+        let user = await prisma.user.findUnique({
+          where: { email: String(email) },
+        });
+
+        if (!user) {
+          user = await prisma.user.create({
+            data: {
+              email: String(email),
+              name: String(name || email),
+            },
+          });
+        }
+
+        return user;
+      },
     }),
   ],
   callbacks: {
@@ -25,7 +38,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async jwt({ token, user }) {
       if (user) {
         token.sub = user.id;
-        // Ambil role dari DB saat pertama login
         const dbUser = await prisma.user.findUnique({
           where: { id: user.id },
           select: { role: true },
