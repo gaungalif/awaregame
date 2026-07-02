@@ -19,7 +19,15 @@ export default async function AdminResultsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Hasil & Skor</h1>
-        <span className="text-slate-400 text-sm">{sessions.length} sesi</span>
+        <div className="flex items-center gap-4">
+          <span className="text-slate-400 text-sm">{sessions.length} sesi</span>
+          <a
+            href="/api/admin/results/export"
+            className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold rounded-lg text-sm transition-colors"
+          >
+            Download CSV
+          </a>
+        </div>
       </div>
 
       {sessions.length === 0 ? (

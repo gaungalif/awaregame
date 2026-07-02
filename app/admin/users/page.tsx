@@ -1,27 +1,64 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 
+const PROTECTED_ADMIN_EMAIL = "gaungalif.ai@gmail.com";
+
 async function deleteUser(formData: FormData) {
   "use server";
   const id = formData.get("id") as string;
+  const user = await prisma.user.findUnique({ where: { id } });
+  if (!user || user.email === PROTECTED_ADMIN_EMAIL) return;
   await prisma.user.delete({ where: { id } });
   revalidatePath("/admin/users");
 }
 
 export default async function AdminUsersPage() {
-  const users = await prisma.user.findMany({
-    where: { role: "USER" },
-    include: {
-      gameSessions: {
-        select: { status: true, totalScore: true, startedAt: true },
-        orderBy: { startedAt: "desc" },
+  const [users, admins] = await Promise.all([
+    prisma.user.findMany({
+      where: { role: "USER" },
+      include: {
+        gameSessions: {
+          select: { status: true, totalScore: true, startedAt: true },
+          orderBy: { startedAt: "desc" },
+        },
       },
-    },
-    orderBy: { createdAt: "desc" },
-  });
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.user.findMany({
+      where: { role: "ADMIN" },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Admin</h2>
+          <span className="text-slate-400 text-sm">{admins.length} admin</span>
+        </div>
+        <div className="rounded-xl border border-slate-800 divide-y divide-slate-800/50">
+          {admins.map((a) => (
+            <div key={a.id} className="px-4 py-3 flex items-center justify-between">
+              <div>
+                <p className="text-white font-medium">{a.name ?? "—"}</p>
+                <p className="text-slate-500 text-xs">{a.email}</p>
+              </div>
+              {a.email === PROTECTED_ADMIN_EMAIL ? (
+                <span className="text-slate-600 text-xs">Admin utama</span>
+              ) : (
+                <form action={deleteUser}>
+                  <input type="hidden" name="id" value={a.id} />
+                  <button type="submit" className="text-red-500 hover:text-red-400 text-xs">
+                    Hapus
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Users</h1>
         <span className="text-slate-400 text-sm">{users.length} responden</span>
