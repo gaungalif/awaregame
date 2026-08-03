@@ -150,6 +150,11 @@ async function reseedQuestionBank() {
     throw new Error("Unauthorized");
   }
 
+  // GameAnswer & DailyChallenge lama dihapus dulu karena FK ke Question
+  await prisma.gameAnswer.deleteMany({
+    where: { level: { in: ["QUIZ_1", "QUIZ_2", "QUIZ_3", "DAILY"] } },
+  });
+  await prisma.dailyChallenge.deleteMany({});
   await prisma.question.deleteMany({
     where: { level: { in: ["QUIZ_1", "QUIZ_2", "QUIZ_3", "DAILY"] } },
   });

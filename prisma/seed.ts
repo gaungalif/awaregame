@@ -56,6 +56,9 @@ async function main() {
   });
 
   // Hapus soal lama, isi ulang dengan bank soal & guideline A.W.A.R.E terbaru
+  // (GameAnswer & DailyChallenge lama dihapus dulu karena FK ke Question)
+  await prisma.gameAnswer.deleteMany({});
+  await prisma.dailyChallenge.deleteMany({});
   await prisma.question.deleteMany({});
 
   await prisma.question.createMany({
