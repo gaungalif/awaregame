@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { getScoreCategory } from "@/lib/utils";
+import { getLiteracyTier, percentageFromLevelScores } from "@/lib/scoring";
 import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
@@ -17,7 +17,11 @@ export async function POST(req: Request) {
   });
   if (!gameSession) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const { category } = getScoreCategory(gameSession.totalScore);
+  const levelProgress = await prisma.levelProgress.findMany({
+    where: { gameSessionId, level: { in: ["QUIZ_1", "QUIZ_2", "QUIZ_3"] } },
+  });
+  const percentage = percentageFromLevelScores(levelProgress.map((lp) => lp.score));
+  const { category } = getLiteracyTier(percentage);
 
   await prisma.$transaction([
     prisma.postAssessmentAnswer.createMany({

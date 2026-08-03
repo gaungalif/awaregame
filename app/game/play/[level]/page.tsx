@@ -47,12 +47,14 @@ export default async function PlayPage({
 
   return (
     <GameplayClient
-      questions={questions.map((q: { id: string; content: string; options: unknown; correctAnswer: string; explanation: string | null }) => ({
+      questions={questions.map((q) => ({
         id: q.id,
+        subGameType: q.subGameType,
         content: q.content,
-        options: Array.isArray(q.options) ? q.options as string[] : JSON.parse(q.options as string),
+        options: q.options,
         correctAnswer: q.correctAnswer,
         explanation: q.explanation,
+        maxPoints: q.maxPoints,
       }))}
       gameSessionId={gameSession.id}
       level={gameLevel}

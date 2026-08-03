@@ -1,7 +1,14 @@
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { NextResponse } from "next/server";
+import { scoreDragMatch, type DragMatchPair } from "@/lib/scoring";
 import type { GameLevel } from "@/app/generated/prisma/client";
+
+interface DecisionOption {
+  text: string;
+  score: number;
+  feedback: string;
+}
 
 export async function POST(req: Request) {
   const session = await auth();
@@ -33,10 +40,49 @@ export async function POST(req: Request) {
   }
 
   const isTimeout = selectedAnswer === null;
-  const isCorrect = isTimeout ? null : selectedAnswer === question.correctAnswer;
 
-  // +10 benar, -5 salah, 0 timeout
-  const scoreDelta = isTimeout ? 0 : isCorrect ? 10 : -5;
+  let isCorrect: boolean | null = null;
+  let scoreDelta = 0;
+  let extra: Record<string, unknown> = {};
+
+  if (isTimeout) {
+    isCorrect = null;
+    scoreDelta = 0;
+  } else if (question.subGameType === "DECISION_SCENARIO") {
+    const options = question.options as unknown as DecisionOption[];
+    const chosen = options.find((o) => o.text === selectedAnswer);
+    const best = options.find((o) => o.score === question.maxPoints);
+    scoreDelta = chosen?.score ?? 0;
+    isCorrect = scoreDelta === question.maxPoints;
+    extra = {
+      chosenFeedback: chosen?.feedback ?? null,
+      bestChoiceText: best?.text ?? null,
+    };
+  } else if (question.subGameType === "DRAG_MATCH") {
+    const correctPairs = question.options as unknown as DragMatchPair[];
+    let userPairs: DragMatchPair[] = [];
+    try {
+      userPairs = JSON.parse(selectedAnswer) as DragMatchPair[];
+    } catch {
+      userPairs = [];
+    }
+    const result = scoreDragMatch(correctPairs, userPairs, question.maxPoints);
+    scoreDelta = result.points;
+    isCorrect = result.correctCount === result.total;
+    extra = {
+      correctPairs,
+      correctCount: result.correctCount,
+      totalPairs: result.total,
+    };
+  } else {
+    // MCQ / TRUE_FALSE / MITOS_FAKTA
+    isCorrect = selectedAnswer === question.correctAnswer;
+    scoreDelta = isCorrect ? question.maxPoints : 0;
+    extra = {
+      correctAnswer: question.correctAnswer,
+      explanation: question.explanation,
+    };
+  }
 
   const levelProgress = await prisma.levelProgress.findUnique({
     where: { gameSessionId_level: { gameSessionId, level } },
@@ -54,6 +100,7 @@ export async function POST(req: Request) {
         level,
         selectedAnswer,
         isCorrect,
+        pointsEarned: scoreDelta,
         timeTakenMs,
       },
     }),
@@ -83,11 +130,12 @@ export async function POST(req: Request) {
   ]);
 
   return NextResponse.json({
+    subGameType: question.subGameType,
     isCorrect,
     scoreDelta,
+    maxPoints: question.maxPoints,
     gainedImmunity: gainedImmunity > 0,
     newCombo,
-    correctAnswer: question.correctAnswer,
-    explanation: question.explanation,
+    ...extra,
   });
 }

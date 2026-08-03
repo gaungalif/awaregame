@@ -74,10 +74,16 @@ model VerificationToken {
 model Question {
   id            String       @id @default(cuid())
   level         GameLevel
+  subGameType   SubGameType  @default(MCQ)
   content       String
-  options       Json         // string[]
-  correctAnswer String
-  explanation   String?
+  // Shape of `options` depends on subGameType:
+  //   MCQ / TRUE_FALSE / MITOS_FAKTA: string[]
+  //   DECISION_SCENARIO: { text: string; score: number; feedback: string }[]
+  //   DRAG_MATCH:        { term: string; definition: string }[]
+  options       Json
+  correctAnswer String?      // used by MCQ / TRUE_FALSE / MITOS_FAKTA only
+  explanation   String?      // used by MCQ / TRUE_FALSE / MITOS_FAKTA only
+  maxPoints     Int          @default(10)
   orderIndex    Int
   isActive      Boolean      @default(true)
   createdAt     DateTime     @default(now())
@@ -175,8 +181,9 @@ model GameAnswer {
   gameSessionId String
   questionId    String
   level         GameLevel
-  selectedAnswer String?  // null = timeout (skip)
+  selectedAnswer String?  // null = timeout (skip). JSON string for DRAG_MATCH.
   isCorrect     Boolean?  // null = timeout
+  pointsEarned  Int       @default(0)
   timeTakenMs   Int       // ms sampai jawab / timeout
   createdAt     DateTime  @default(now())
 
@@ -229,6 +236,14 @@ enum GameLevel {
   QUIZ_3
   MEMORY
   DAILY
+}
+
+enum SubGameType {
+  MCQ
+  TRUE_FALSE
+  DECISION_SCENARIO
+  DRAG_MATCH
+  MITOS_FAKTA
 }
 
 enum GameSessionStatus {
