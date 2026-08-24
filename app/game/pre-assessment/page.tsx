@@ -19,7 +19,7 @@ export default async function PreAssessmentPage() {
   }
 
   const questions = await prisma.assessmentQuestion.findMany({
-    where: { type: "PRE" },
+    where: { type: "PRE", isActive: true },
     orderBy: { orderIndex: "asc" },
   });
 

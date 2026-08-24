@@ -3,24 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { maxPointsFor } from "@/lib/scoring";
 import { level1Questions, level2Questions, level3Questions, dailyQuestion } from "@/lib/question-bank";
 import { revalidatePath } from "next/cache";
-import type { GameLevel, SubGameType } from "@/app/generated/prisma/client";
+import type { GameLevel, SubGameType, Prisma } from "@/app/generated/prisma/client";
 import QuestionForm from "./question-form";
 import ReseedButton from "./reseed-button";
-
-const LEVEL_LABELS: Record<string, string> = {
-  QUIZ_1: "Quiz Level 1 — Basic & History",
-  QUIZ_2: "Quiz Level 2 — Ecosystem & Asset Analysis",
-  QUIZ_3: "Quiz Level 3 — Risk Management & Decision Making",
-  DAILY: "Daily Challenge",
-};
-
-const TYPE_LABELS: Record<SubGameType, string> = {
-  MCQ: "Pilihan Ganda",
-  TRUE_FALSE: "Benar / Salah",
-  DECISION_SCENARIO: "Decision Scenario",
-  DRAG_MATCH: "Drag & Match",
-  MITOS_FAKTA: "Mitos vs Fakta",
-};
+import QuestionRow from "./question-row";
+import { LEVEL_LABELS, TYPE_LABELS } from "./constants";
 
 interface DecisionOption {
   text: string;
@@ -33,15 +20,9 @@ interface DragMatchPair {
   definition: string;
 }
 
-async function createQuestion(formData: FormData) {
-  "use server";
-  const level = formData.get("level") as GameLevel;
-  const subGameType = formData.get("subGameType") as SubGameType;
+function buildQuestionData(formData: FormData, level: GameLevel, subGameType: SubGameType) {
   const content = formData.get("content") as string;
   const maxPoints = maxPointsFor(level, subGameType);
-
-  const count = await prisma.question.count({ where: { level } });
-  const orderIndex = count + 1;
 
   if (subGameType === "MCQ") {
     const opts = [
@@ -51,81 +32,80 @@ async function createQuestion(formData: FormData) {
       formData.get("mcqOptD") as string,
     ];
     const correctIndex = Number(formData.get("mcqCorrect"));
-    await prisma.question.create({
-      data: {
-        level,
-        subGameType,
-        content,
-        options: opts,
-        correctAnswer: opts[correctIndex],
-        explanation: (formData.get("explanation") as string) || null,
-        maxPoints,
-        orderIndex,
-      },
-    });
-  } else if (subGameType === "TRUE_FALSE") {
-    await prisma.question.create({
-      data: {
-        level,
-        subGameType,
-        content,
-        options: ["BENAR", "SALAH"],
-        correctAnswer: formData.get("tfCorrect") as string,
-        explanation: (formData.get("explanation") as string) || null,
-        maxPoints,
-        orderIndex,
-      },
-    });
-  } else if (subGameType === "MITOS_FAKTA") {
-    await prisma.question.create({
-      data: {
-        level,
-        subGameType,
-        content,
-        options: ["FAKTA", "MITOS"],
-        correctAnswer: formData.get("mfCorrect") as string,
-        explanation: (formData.get("explanation") as string) || null,
-        maxPoints,
-        orderIndex,
-      },
-    });
-  } else if (subGameType === "DECISION_SCENARIO") {
+    return {
+      level,
+      subGameType,
+      content,
+      options: opts,
+      correctAnswer: opts[correctIndex],
+      explanation: (formData.get("explanation") as string) || null,
+      maxPoints,
+    };
+  }
+  if (subGameType === "TRUE_FALSE") {
+    return {
+      level,
+      subGameType,
+      content,
+      options: ["BENAR", "SALAH"],
+      correctAnswer: formData.get("tfCorrect") as string,
+      explanation: (formData.get("explanation") as string) || null,
+      maxPoints,
+    };
+  }
+  if (subGameType === "MITOS_FAKTA") {
+    return {
+      level,
+      subGameType,
+      content,
+      options: ["FAKTA", "MITOS"],
+      correctAnswer: formData.get("mfCorrect") as string,
+      explanation: (formData.get("explanation") as string) || null,
+      maxPoints,
+    };
+  }
+  if (subGameType === "DECISION_SCENARIO") {
     const bestIndex = Number(formData.get("decisionBest"));
-    const options = [0, 1, 2].map((i) => ({
+    const options: DecisionOption[] = [0, 1, 2].map((i) => ({
       text: formData.get(`decisionText${i}`) as string,
       feedback: formData.get(`decisionFeedback${i}`) as string,
       score: i === bestIndex ? maxPoints : 0,
     }));
-    await prisma.question.create({
-      data: {
-        level,
-        subGameType,
-        content,
-        options,
-        correctAnswer: null,
-        explanation: null,
-        maxPoints,
-        orderIndex,
-      },
-    });
-  } else if (subGameType === "DRAG_MATCH") {
-    const options = [0, 1, 2, 3].map((i) => ({
-      term: formData.get(`pairTerm${i}`) as string,
-      definition: formData.get(`pairDef${i}`) as string,
-    }));
-    await prisma.question.create({
-      data: {
-        level,
-        subGameType,
-        content,
-        options,
-        correctAnswer: null,
-        explanation: null,
-        maxPoints,
-        orderIndex,
-      },
-    });
+    return {
+      level,
+      subGameType,
+      content,
+      options: options as unknown as Prisma.InputJsonValue,
+      correctAnswer: null,
+      explanation: null,
+      maxPoints,
+    };
   }
+  // DRAG_MATCH
+  const options: DragMatchPair[] = [0, 1, 2, 3].map((i) => ({
+    term: formData.get(`pairTerm${i}`) as string,
+    definition: formData.get(`pairDef${i}`) as string,
+  }));
+  return {
+    level,
+    subGameType,
+    content,
+    options: options as unknown as Prisma.InputJsonValue,
+    correctAnswer: null,
+    explanation: null,
+    maxPoints,
+  };
+}
+
+async function createQuestion(formData: FormData) {
+  "use server";
+  const level = formData.get("level") as GameLevel;
+  const subGameType = formData.get("subGameType") as SubGameType;
+  const count = await prisma.question.count({ where: { level } });
+
+  await prisma.question.create({
+    data: { ...buildQuestionData(formData, level, subGameType), orderIndex: count + 1 },
+  });
 
   revalidatePath("/admin/questions");
 }
@@ -134,6 +114,30 @@ async function deleteQuestion(formData: FormData) {
   "use server";
   const id = formData.get("id") as string;
   await prisma.question.delete({ where: { id } });
+  revalidatePath("/admin/questions");
+}
+
+/**
+ * Mengganti isi soal tanpa mengubah baris lama: soal lama diarsipkan (isActive:
+ * false), lalu baris baru dibuat menempati orderIndex yang sama. GameAnswer
+ * peserta yang sudah ada tetap menunjuk ke baris lama — isinya tidak pernah
+ * berubah demi integritas data riset.
+ */
+async function editQuestion(formData: FormData) {
+  "use server";
+  const id = formData.get("id") as string;
+  const level = formData.get("level") as GameLevel;
+  const subGameType = formData.get("subGameType") as SubGameType;
+
+  const old = await prisma.question.findUniqueOrThrow({ where: { id } });
+
+  await prisma.$transaction([
+    prisma.question.update({ where: { id }, data: { isActive: false } }),
+    prisma.question.create({
+      data: { ...buildQuestionData(formData, level, subGameType), orderIndex: old.orderIndex },
+    }),
+  ]);
+
   revalidatePath("/admin/questions");
 }
 
@@ -167,16 +171,31 @@ async function reseedQuestionBank() {
 
 export default async function AdminQuestionsPage() {
   const questions = await prisma.question.findMany({
+    include: { _count: { select: { gameAnswers: true } } },
     orderBy: [{ level: "asc" }, { orderIndex: "asc" }],
   });
 
-  const grouped = questions.reduce(
+  const active = questions.filter((q) => q.isActive);
+  const archived = questions
+    .filter((q) => !q.isActive)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+  const grouped = active.reduce(
     (acc, q) => {
       if (!acc[q.level]) acc[q.level] = [];
       acc[q.level].push(q);
       return acc;
     },
-    {} as Record<string, typeof questions>
+    {} as Record<string, typeof active>
+  );
+
+  const groupedArchived = archived.reduce(
+    (acc, q) => {
+      if (!acc[q.level]) acc[q.level] = [];
+      acc[q.level].push(q);
+      return acc;
+    },
+    {} as Record<string, typeof archived>
   );
 
   const totalByLevel = Object.fromEntries(
@@ -216,101 +235,41 @@ export default async function AdminQuestionsPage() {
             ) : (
               <div className="space-y-2">
                 {qs.map((q, idx) => (
-                  <div
+                  <QuestionRow
                     key={q.id}
-                    className="rounded-lg border border-slate-800 bg-slate-900 p-4 flex gap-4"
-                  >
-                    <span className="text-slate-600 text-sm w-5 shrink-0">{idx + 1}.</span>
-                    <div className="flex-1 space-y-2">
-                      <p className="text-xs text-amber-500">
-                        {TYPE_LABELS[q.subGameType]} · {q.maxPoints} poin
-                      </p>
-                      <p className="text-sm text-white whitespace-pre-line">{q.content}</p>
-                      <QuestionOptions question={q} />
-                      {q.explanation && (
-                        <p className="text-xs text-slate-500 italic">{q.explanation}</p>
-                      )}
-                    </div>
-                    <form action={deleteQuestion}>
-                      <input type="hidden" name="id" value={q.id} />
-                      <button
-                        type="submit"
-                        className="text-red-500 hover:text-red-400 text-xs shrink-0"
-                      >
-                        Hapus
-                      </button>
-                    </form>
-                  </div>
+                    question={q}
+                    index={idx}
+                    answerCount={q._count.gameAnswers}
+                    deleteQuestion={deleteQuestion}
+                    editQuestion={editQuestion}
+                  />
                 ))}
               </div>
+            )}
+
+            {(groupedArchived[level]?.length ?? 0) > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-slate-500 hover:text-slate-400">
+                  Riwayat soal yang sudah diganti ({groupedArchived[level].length})
+                </summary>
+                <div className="space-y-2 mt-2">
+                  {groupedArchived[level].map((q) => (
+                    <div
+                      key={q.id}
+                      className="rounded-lg border border-slate-800/60 bg-slate-900/40 p-4 space-y-1"
+                    >
+                      <p className="text-xs text-slate-600">
+                        {TYPE_LABELS[q.subGameType]} · {q._count.gameAnswers} jawaban historis
+                      </p>
+                      <p className="text-sm text-slate-400 whitespace-pre-line">{q.content}</p>
+                    </div>
+                  ))}
+                </div>
+              </details>
             )}
           </div>
         );
       })}
-    </div>
-  );
-}
-
-function QuestionOptions({
-  question,
-}: {
-  question: {
-    subGameType: SubGameType;
-    options: unknown;
-    correctAnswer: string | null;
-    maxPoints: number;
-  };
-}) {
-  if (question.subGameType === "DECISION_SCENARIO") {
-    const options = question.options as DecisionOption[];
-    return (
-      <div className="space-y-1">
-        {options.map((opt) => (
-          <div
-            key={opt.text}
-            className={`text-xs px-2 py-1 rounded ${
-              opt.score === question.maxPoints
-                ? "bg-green-800 text-green-300 font-medium"
-                : "bg-slate-800 text-slate-400"
-            }`}
-          >
-            {opt.score === question.maxPoints ? "✓ " : ""}
-            {opt.text} — <span className="italic">{opt.feedback}</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (question.subGameType === "DRAG_MATCH") {
-    const pairs = question.options as DragMatchPair[];
-    return (
-      <div className="space-y-1">
-        {pairs.map((p) => (
-          <div key={p.term} className="text-xs px-2 py-1 rounded bg-slate-800 text-slate-400">
-            <span className="text-slate-200">{p.term}</span> → {p.definition}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  const opts = question.options as string[];
-  return (
-    <div className="flex flex-wrap gap-2">
-      {opts.map((opt) => (
-        <span
-          key={opt}
-          className={`text-xs px-2 py-1 rounded ${
-            opt === question.correctAnswer
-              ? "bg-green-800 text-green-300 font-medium"
-              : "bg-slate-800 text-slate-400"
-          }`}
-        >
-          {opt === question.correctAnswer ? "✓ " : ""}
-          {opt}
-        </span>
-      ))}
     </div>
   );
 }

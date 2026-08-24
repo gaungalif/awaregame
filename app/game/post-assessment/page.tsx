@@ -17,7 +17,7 @@ export default async function PostAssessmentPage() {
   if (gameSession.postAssessmentAnswers.length > 0) redirect("/game/done");
 
   const questions = await prisma.assessmentQuestion.findMany({
-    where: { type: "POST" },
+    where: { type: "POST", isActive: true },
     orderBy: { orderIndex: "asc" },
   });
 

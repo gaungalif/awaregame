@@ -39,21 +39,18 @@ async function main() {
     "Game ini mengubah cara pandang saya tentang FOMO dalam investasi crypto.",
   ];
 
-  await prisma.assessmentQuestion.createMany({
-    data: [
-      ...preQuestions.map((content, i) => ({
-        type: "PRE" as const,
-        content,
-        orderIndex: i + 1,
-      })),
-      ...postQuestions.map((content, i) => ({
-        type: "POST" as const,
-        content,
-        orderIndex: i + 1,
-      })),
-    ],
-    skipDuplicates: true,
-  });
+  const assessmentQuestionSeeds = [
+    ...preQuestions.map((content, i) => ({ type: "PRE" as const, content, orderIndex: i + 1 })),
+    ...postQuestions.map((content, i) => ({ type: "POST" as const, content, orderIndex: i + 1 })),
+  ];
+
+  for (const { type, content, orderIndex } of assessmentQuestionSeeds) {
+    await prisma.assessmentQuestion.upsert({
+      where: { type_orderIndex: { type, orderIndex } },
+      update: { content },
+      create: { type, content, orderIndex },
+    });
+  }
 
   // Hapus soal lama, isi ulang dengan bank soal & guideline A.W.A.R.E terbaru
   // (GameAnswer & DailyChallenge lama dihapus dulu karena FK ke Question)

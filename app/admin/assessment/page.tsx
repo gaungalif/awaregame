@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import type { AssessmentType } from "@/app/generated/prisma/client";
+import AssessmentQuestionRow from "./question-row";
 
 const TYPE_LABELS: Record<AssessmentType, string> = {
   PRE: "Pre-Assessment (Skala FOMO)",
@@ -28,18 +29,63 @@ async function deleteAssessmentQuestion(formData: FormData) {
   revalidatePath("/admin/assessment");
 }
 
+/**
+ * Mengganti isi soal tanpa mengubah baris lama: soal lama diarsipkan (isActive:
+ * false, orderIndex digeser supaya tidak bentrok dengan unique constraint), lalu
+ * baris baru dibuat menempati orderIndex yang sama. Jawaban peserta yang sudah
+ * ada tetap menunjuk ke baris lama — isinya tidak pernah berubah demi integritas
+ * data riset.
+ */
+async function editAssessmentQuestion(formData: FormData) {
+  "use server";
+  const id = formData.get("id") as string;
+  const content = formData.get("content") as string;
+
+  const old = await prisma.assessmentQuestion.findUniqueOrThrow({ where: { id } });
+  const archivedCount = await prisma.assessmentQuestion.count({
+    where: { type: old.type, isActive: false },
+  });
+
+  await prisma.$transaction([
+    prisma.assessmentQuestion.update({
+      where: { id },
+      data: { isActive: false, orderIndex: -(archivedCount + 1) },
+    }),
+    prisma.assessmentQuestion.create({
+      data: { type: old.type, content, orderIndex: old.orderIndex },
+    }),
+  ]);
+
+  revalidatePath("/admin/assessment");
+}
+
 export default async function AdminAssessmentPage() {
   const questions = await prisma.assessmentQuestion.findMany({
+    include: { _count: { select: { preAnswers: true, postAnswers: true } } },
     orderBy: [{ type: "asc" }, { orderIndex: "asc" }],
   });
 
-  const grouped = questions.reduce(
+  const active = questions.filter((q) => q.isActive);
+  const archived = questions
+    .filter((q) => !q.isActive)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+  const grouped = active.reduce(
     (acc, q) => {
       if (!acc[q.type]) acc[q.type] = [];
       acc[q.type].push(q);
       return acc;
     },
-    {} as Record<string, typeof questions>
+    {} as Record<string, typeof active>
+  );
+
+  const groupedArchived = archived.reduce(
+    (acc, q) => {
+      if (!acc[q.type]) acc[q.type] = [];
+      acc[q.type].push(q);
+      return acc;
+    },
+    {} as Record<string, typeof archived>
   );
 
   return (
@@ -107,25 +153,38 @@ export default async function AdminAssessmentPage() {
               <p className="text-slate-600 text-sm">Belum ada soal.</p>
             ) : (
               <div className="space-y-2">
-                {qs.map((q, idx) => (
-                  <div
+                {qs.map((q) => (
+                  <AssessmentQuestionRow
                     key={q.id}
-                    className="rounded-lg border border-slate-800 bg-slate-900 p-4 flex gap-4"
-                  >
-                    <span className="text-slate-600 text-sm w-5 shrink-0">{idx + 1}.</span>
-                    <p className="flex-1 text-sm text-white">{q.content}</p>
-                    <form action={deleteAssessmentQuestion}>
-                      <input type="hidden" name="id" value={q.id} />
-                      <button
-                        type="submit"
-                        className="text-red-500 hover:text-red-400 text-xs shrink-0"
-                      >
-                        Hapus
-                      </button>
-                    </form>
-                  </div>
+                    id={q.id}
+                    content={q.content}
+                    answerCount={q._count.preAnswers + q._count.postAnswers}
+                    deleteAssessmentQuestion={deleteAssessmentQuestion}
+                    editAssessmentQuestion={editAssessmentQuestion}
+                  />
                 ))}
               </div>
+            )}
+
+            {(groupedArchived[type]?.length ?? 0) > 0 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-slate-500 hover:text-slate-400">
+                  Riwayat soal yang sudah diganti ({groupedArchived[type].length})
+                </summary>
+                <div className="space-y-2 mt-2">
+                  {groupedArchived[type].map((q) => (
+                    <div
+                      key={q.id}
+                      className="rounded-lg border border-slate-800/60 bg-slate-900/40 p-4 flex gap-4"
+                    >
+                      <p className="flex-1 text-sm text-slate-400">{q.content}</p>
+                      <span className="text-xs text-slate-600 shrink-0">
+                        {q._count.preAnswers + q._count.postAnswers} jawaban historis
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
             )}
           </div>
         );
